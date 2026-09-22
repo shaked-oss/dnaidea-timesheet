@@ -59,9 +59,11 @@ h1{ font-family:'Frank Ruhl Libre', serif; font-weight:700; font-size:26px; marg
 .card-item .tag.budget{ background:#FBF0E2; color:var(--accent-warm); }
 .card-item .tag.followup{ background:#F3E5E1; color:var(--danger); }
 .card-item .owner{ color:var(--muted); font-size:11px; }
-.archive-btn{ display:none; margin-top:8px; width:100%; background:#FCFAF5; border:1px solid var(--line); border-radius:7px; padding:5px 0; font-size:10.5px; color:var(--muted); cursor:pointer; }
-.card-item:hover .archive-btn{ display:block; }
+.card-actions{ display:none; margin-top:8px; gap:6px; }
+.card-item:hover .card-actions{ display:flex; }
+.archive-btn, .edit-btn{ flex:1; background:#FCFAF5; border:1px solid var(--line); border-radius:7px; padding:5px 0; font-size:10.5px; color:var(--muted); cursor:pointer; }
 .archive-btn:hover{ background:#F3E5E1; color:var(--danger); border-color:var(--danger); }
+.edit-btn:hover{ background:#EAF0EC; color:var(--accent-dark); border-color:var(--accent); }
 .archive-row{ padding:10px 12px; border:1px solid var(--line); border-radius:9px; margin-bottom:6px; background:#FCFAF5; }
 .archive-row .name{ font-weight:700; font-size:13px; margin-bottom:4px; }
 .archive-row .meta{ font-size:11px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; }
@@ -127,12 +129,26 @@ h1{ font-family:'Frank Ruhl Libre', serif; font-weight:700; font-size:26px; marg
 <!-- NEW LEAD MODAL -->
 <div class="modal-bg" id="newLeadModalBg">
   <div class="modal">
-    <h3>ליד חדש</h3>
+    <h3 id="nlModalTitle">ליד חדש</h3>
     <div class="field-row"><label>שם הליד *</label><input type="text" id="nlName" placeholder="שם הפרויקט / הליד"></div>
     <div class="field-row"><label>בעלים</label><input type="text" id="nlOwner" placeholder="שם העובד האחראי"></div>
     <div class="field-row"><label>שלב</label><select id="nlStatus"></select></div>
-    <div class="field-row"><label>היקף תקציבי</label><input type="text" id="nlBudget" placeholder="לדוגמה 50-100K"></div>
-    <div class="field-row"><label>סיכוי זכייה</label><input type="text" id="nlWinProb" placeholder="Low / Medium / High"></div>
+    <div class="field-row"><label>היקף תקציבי</label><select id="nlBudget">
+      <option value="">לא מוגדר</option>
+      <option value="מתחת ל-50K">מתחת ל-50K</option>
+      <option value="50-100K">50-100K</option>
+      <option value="100-150K">100-150K</option>
+      <option value="150-200K">150-200K</option>
+      <option value="200K-400K">200K-400K</option>
+      <option value="400K-500K">400K-500K</option>
+      <option value="500K+">500K+</option>
+    </select></div>
+    <div class="field-row"><label>סיכוי זכייה</label><select id="nlWinProb">
+      <option value="">לא מוגדר</option>
+      <option value="Low">Low</option>
+      <option value="Medium">Medium</option>
+      <option value="High">High</option>
+    </select></div>
     <div class="field-row"><label>פולו-אפ</label><input type="date" id="nlFollowUp"></div>
     <div class="field-row"><label>הערות</label><input type="text" id="nlNotes"></div>
     <div class="modal-actions">
@@ -267,7 +283,10 @@ function renderBoard(){
                 ${l.winProb ? `<span class="tag">${l.winProb}</span>` : ''}
                 ${l.followUp ? `<span class="tag followup">⏰ ${fmtDate(l.followUp)}</span>` : ''}
               </div>
-              <button class="archive-btn" data-name="${l.name.replace(/"/g,'&quot;')}" title="העבר לארכיון">🗄 ארכב</button>
+              <div class="card-actions">
+                <button class="edit-btn" data-name="${l.name.replace(/"/g,'&quot;')}" title="ערוך ליד">✎ ערוך</button>
+                <button class="archive-btn" data-name="${l.name.replace(/"/g,'&quot;')}" title="העבר לארכיון">🗄 ארכב</button>
+              </div>
             </div>
           `).join('') : '<div class="empty-col">אין לידים</div>'}
         </div>
@@ -326,9 +345,13 @@ function renderBoard(){
 
 document.getElementById('refreshBtn').onclick = loadLeads;
 
-// ---- NEW LEAD ----
+// ---- NEW LEAD / EDIT LEAD (shared modal) ----
 const newLeadModalBg = document.getElementById('newLeadModalBg');
+let editingLeadName = null;
 document.getElementById('newLeadBtn').onclick = () => {
+  editingLeadName = null;
+  document.getElementById('nlModalTitle').textContent = 'ליד חדש';
+  document.getElementById('nlSaveBtn').textContent = '✓ הוסף ליד';
   document.getElementById('nlName').value = '';
   document.getElementById('nlOwner').value = '';
   document.getElementById('nlBudget').value = '';
@@ -348,27 +371,39 @@ document.getElementById('nlSaveBtn').onclick = async () => {
   const original = btn.textContent;
   btn.disabled = true; btn.textContent = 'שומר…';
   try {
+    const payload = editingLeadName ? {
+      action: 'updateLead',
+      oldName: editingLeadName,
+      name,
+      owner: document.getElementById('nlOwner').value.trim(),
+      status: document.getElementById('nlStatus').value,
+      budget: document.getElementById('nlBudget').value.trim(),
+      winProb: document.getElementById('nlWinProb').value.trim(),
+      followUp: document.getElementById('nlFollowUp').value,
+      notes: document.getElementById('nlNotes').value.trim(),
+    } : {
+      action: 'addLead',
+      name,
+      owner: document.getElementById('nlOwner').value.trim(),
+      status: document.getElementById('nlStatus').value,
+      budget: document.getElementById('nlBudget').value.trim(),
+      winProb: document.getElementById('nlWinProb').value.trim(),
+      followUp: document.getElementById('nlFollowUp').value,
+      notes: document.getElementById('nlNotes').value.trim(),
+    };
     const res = await fetch(BACKEND_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'addLead',
-        name,
-        owner: document.getElementById('nlOwner').value.trim(),
-        status: document.getElementById('nlStatus').value,
-        budget: document.getElementById('nlBudget').value.trim(),
-        winProb: document.getElementById('nlWinProb').value.trim(),
-        followUp: document.getElementById('nlFollowUp').value,
-        notes: document.getElementById('nlNotes').value.trim(),
-      })
+      body: JSON.stringify(payload)
     });
     const result = await res.json();
     if(result.error) throw new Error(result.error);
     newLeadModalBg.classList.remove('open');
+    editingLeadName = null;
     await loadLeads();
   } catch(err){
-    console.error('הוספת ליד נכשלה', err);
-    alert('הוספת הליד נכשלה — נסה שוב.');
+    console.error('שמירת הליד נכשלה', err);
+    alert('שמירת הליד נכשלה — נסה שוב.');
   } finally {
     btn.disabled = false; btn.textContent = original;
   }
@@ -473,8 +508,32 @@ function wireArchiveButtons(){
     };
   });
 }
+// ---- EDIT LEAD (wired after every renderBoard call) ----
+function wireEditButtons(){
+  document.querySelectorAll('.edit-btn').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const name = btn.dataset.name;
+      const lead = leads.find(l => l.name === name);
+      if(!lead) return;
+      editingLeadName = lead.name;
+      document.getElementById('nlModalTitle').textContent = 'עריכת ליד';
+      document.getElementById('nlSaveBtn').textContent = '✓ שמור שינויים';
+      document.getElementById('nlName').value = lead.name || '';
+      document.getElementById('nlOwner').value = lead.owner || '';
+      const sel = document.getElementById('nlStatus');
+      sel.innerHTML = STAGES.map(s => `<option value="${s.id.replace(/"/g,'&quot;')}">${s.name}</option>`).join('');
+      sel.value = lead.status || '';
+      document.getElementById('nlBudget').value = lead.budget || '';
+      document.getElementById('nlWinProb').value = lead.winProb || '';
+      document.getElementById('nlFollowUp').value = lead.followUp ? String(lead.followUp).slice(0,10) : '';
+      document.getElementById('nlNotes').value = lead.notes || '';
+      newLeadModalBg.classList.add('open');
+    };
+  });
+}
 const _origRenderBoard = renderBoard;
-renderBoard = function(){ _origRenderBoard(); wireArchiveButtons(); };
+renderBoard = function(){ _origRenderBoard(); wireArchiveButtons(); wireEditButtons(); };
 
 // ---- VIEW ARCHIVE ----
 const archiveModalBg = document.getElementById('archiveModalBg');
